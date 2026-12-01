@@ -23,52 +23,78 @@ function htmlspecialchars(str) {
     return str.replace(/[&<>"']/g, c => map[c]);
 }
 
-function Authentication({ _type = "login" }) {
-    const [type, setType] = useState(_type);
+function Authentication() {
     const [formValues, setFormValues] = useState({});
-    const [popup, setPopup] = useState({ message: "", status: ""});
+    const [modal, setModal] = useState({ message: "", status: ""});
 
-    const { login, signup, logout } = useAuth();
+    const { login, signup, logout, user, authFetch } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
+
+    const typeByPath = {
+        "/login": "login",
+        "/signup": "signup",
+        "/forgot-password": "forgot",
+    };
+
+    const type = typeByPath[location.pathname] ?? "login";
 
     const handleLogin = async (payload) => {
         try {
             const data = await login(payload);
-            setPopup({ message: data.message, status: "success" });
-
-            // const from = location.state?.from?.pathname || "/";
-            // navigate(from, { replace: true });
-        } catch (err) {
-            console.error(err);
-            setPopup({ message: err.message, status: "error" });
+            setModal({ message: data.message, status: "success" });
+        } catch (error) {
+            console.error(error?.message);
+            setModal({ message: error?.message, status: "error" });
         }
     };
 
     const handleSignup = async (payload) => {
         try {
             const data = await signup(payload);
-            setPopup({ message: data.message, status: "success" });
+            setModal({ message: data.message, status: "success" });
             navigate("/login", { replace: true });
-        } catch (err) {
-            console.error(err);
-            setPopup({ message: err.message, status: "error" });
+        } catch (error) {
+            console.error(error?.message);
+            setModal({ message: error?.message, status: "error" });
         }
     };
 
     const handleLogout = async () => {
         try {
             const data = await logout();
-            setPopup({ message: data.message, status: "success" });
-        } catch (err) {
-            console.error(err);
-            setPopup({ message: err.message, status: "error" });
+            setModal({ message: data.message, status: "success" });
+            navigate("/login", { replace: true });
+        } catch (error) {
+            console.error(error?.message)
+            setModal({ message: error?.message, status: "error" });
         }
-        navigate("/login", { replace: true });
     };
 
+    // const handleProtectedRequest = async () => {
+    //     try {
+    //         const response = await authFetch("/protected", {
+    //             method: "GET",
+    //             headers: {
+    //                 "Accept": "application/json",
+    //                 "Content-Type": "application/json",
+    //             }
+    //         });
+    //         const data = await response.json();
+
+    //         if (!response.ok) {
+    //             throw new Error(data?.message);
+    //         }
+
+    //         console.info(data);
+    //     } catch (error) {
+    //         console.error(error?.message)
+    //         setModal({ message: error?.message, status: "error" });
+    //     }
+    // };
+
     const toggleType = () => {
-        setType((prev) => (prev === "login" ? "signup" : "login"));
+        navigate(type === "login" ? "/signup" : "/login");
     };
 
     const isEmailValid = formValues?.email?.content && regexEmail.test(formValues.email.content);
@@ -82,7 +108,6 @@ function Authentication({ _type = "login" }) {
 
     const handleSubmit = () => {
         if (!isFormValid) return;
-        console.log("Form Dynamic Valid")
 
         let requiredFields = [];
 
@@ -108,16 +133,13 @@ function Authentication({ _type = "login" }) {
         });
 
         if (error) {
-            setPopup({message: "Champ(s) manquant(s)", status: "error"})
+            const message = "Un ou plusieurs champs sont manquants.";
+            console.error(message)
+            setModal({ message, status: "error" });
             return;
         }
-        console.log("Form Submit Valid")
-
-
         switch (type) {
             case "login":
-                console.log("Login Valid")
-
                 const loginPayload = {
                     email: htmlspecialchars(formValues?.email?.content),
                     password: htmlspecialchars(formValues?.password?.content)
@@ -126,8 +148,6 @@ function Authentication({ _type = "login" }) {
                 break;
 
             case "signup":
-                console.log("Signup Valid")
-
                 const signupPayload = {
                     firstname: htmlspecialchars(formValues?.firstname?.content),
                     surname: htmlspecialchars(formValues?.surname?.content),
@@ -138,21 +158,9 @@ function Authentication({ _type = "login" }) {
                 break;
 
             case "forgot":
-                console.log("Forgot Valid")
-
-                // Signup
-                const forgotPayload = {
-                    email: htmlspecialchars(formValues?.email?.content)
-                }
-
-                console.log(forgotPayload)
                 break;
         }
     }
-
-    useEffect(() => {
-        console.log(formValues)
-    }, [formValues])
 
     useEffect(() => {
         setFormValues({})
@@ -161,25 +169,34 @@ function Authentication({ _type = "login" }) {
 
     return (
         <>
-        { popup?.message &&
-            <p style={{color: (popup?.status == "error" ? "red" : "green")}}>{popup?.message}</p>
+        { modal?.message &&
+            <p style={{color: (modal?.status == "error" ? "red" : "green")}}>{modal?.message}</p>
         }
+        {user && 
+            <p>{JSON.stringify(user)}</p>
+        }
+        
         <Button
             variant="text"
             onClick={handleLogout}
-            className="auth-forgot-btn"
+            className="auth-button"
         >
             Logout
         </Button>
+        {/* <Button
+            variant="text"
+            onClick={handleProtectedRequest}
+            className="auth-button"
+        >
+            Protected
+        </Button> */}
         <Box className="auth-container">
             <Card className="auth-card">
                 <CardContent>
                     <Typography variant="h3" className="auth-title">
-                        {type === "login"
-                            ? "Connexion"
-                            : type === "signup"
-                                ? "Inscription"
-                                : "Mot de passe oublié"}
+                        {type === "login" ? "Connexion"
+                        : type === "signup" ? "Inscription"
+                        : "Mot de passe oublié"}
                     </Typography>
 
                     <Stack spacing={1.5}>
@@ -218,7 +235,7 @@ function Authentication({ _type = "login" }) {
                             onChange={(e) => setFormValues((values) => ({ ...values, email: { ...values.email, content: e.target.value } }))}
                             helperText={
                                 formValues?.email?.content && !isEmailValid
-                                    ? "Adresse email invalide"
+                                    ? "Adresse e-mail invalide."
                                     : formValues?.email?.error || " "
                             }
                         />
@@ -235,7 +252,7 @@ function Authentication({ _type = "login" }) {
                                         type == "login"
                                             ? !formValues?.password?.content && formValues?.password?.error || " "
                                             : formValues?.password?.content && !isPasswordValid
-                                                ? "12 caractères, avec majuscule, minuscule, chiffre et symbole"
+                                                ? "Le mot de passe doit contenir au moins 12 caractères, avec une majuscule, une minuscule, un chiffre et un symbole."
                                                 : " "
                                     }
                                 />
@@ -243,8 +260,8 @@ function Authentication({ _type = "login" }) {
                                 {type === "login" && (
                                     <div className="auth-forgot">
                                         <Button
-                                            variant="text"
-                                            onClick={() => setType("forgot")}
+                                                variant="text"
+                                            onClick={() => navigate("/forgot-password")}
                                             className="auth-forgot-btn"
                                         >
                                             Mot de passe oublié ?
@@ -287,7 +304,7 @@ function Authentication({ _type = "login" }) {
 
                                 <Button
                                     variant="text"
-                                    onClick={() => setType("login")}
+                                    onClick={() => navigate("/login")}
                                     className="auth-switch-btn"
                                 >
                                     Connexion

@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Link } from "react-router-dom";
+import { BrowserRouter, Routes, Route } from "react-router-dom";
 
 import { AuthProvider } from "./context/authContext.jsx";
 
@@ -15,17 +15,18 @@ function App() {
     <AuthProvider>
 
         <BrowserRouter>
-        <Header />
+            <Header />
 
-        <Routes>
-            <Route element={<ProtectedRoute />}>
-            </Route>
+            <Routes>
+                <Route element={<ProtectedRoute />}>
+                </Route>
 
-            <Route path="/" element={<Home />} />
-            <Route path="/login" element={<Authentication type="login" />} />
-            <Route path="/signup" element={<Authentication type="signup" />} />
+                <Route path="/" element={<Home />} />
+                <Route path="/login" element={<Authentication />} />
+                <Route path="/signup" element={<Authentication />} />
+                <Route path="/forgot-password" element={<Authentication />} />
 
-        </Routes>
+            </Routes>
         </BrowserRouter>
         
     </AuthProvider>

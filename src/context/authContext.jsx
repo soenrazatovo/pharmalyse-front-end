@@ -11,33 +11,44 @@ async function getJson(res) {
         error.status = res.status;
         throw error;
     }
+
     return res.json();
 }
 
 export function AuthProvider({ children }) {
     const [token, setToken] = useState(() => localStorage.getItem('accessToken'));
-    const [decoded, setDecoded] = useState(null);
+    const [tokenDecoded, setTokenDecoded] = useState(null);
+    const [user, setUser] = useState(null);
 
     useEffect(() => {
         if (token) {
             try {
-                setDecoded(jwtDecode(token));
+                setTokenDecoded(jwtDecode(token));
             }
-            catch {
-                setDecoded(null);
+            catch (error) {
+                console.error(error);
+                setTokenDecoded(null);
                 setToken(null);
                 localStorage.removeItem('accessToken');
             }
         } else {
-            setDecoded(null);
+            setTokenDecoded(null);
         }
     }, [token]);
 
+    useEffect(() => {
+        if (tokenDecoded) {
+            setUser(tokenDecoded.user)
+        } else {
+            setUser(null)
+        }
+    }, [tokenDecoded])
+
     const isTokenExpired = useCallback(() => {
-        // Non-expiring token
-        if (!decoded?.exp) return false;
-        return Date.now() / 1000 >= decoded.exp;
-    }, [decoded?.exp]);
+        if(!token) return true;
+        if (!tokenDecoded?.exp) return false;
+        return Date.now() / 1000 >= tokenDecoded.exp;
+    }, [tokenDecoded?.exp]);
 
     const addToken = useCallback((newToken) => {
         localStorage.setItem('accessToken', newToken);
@@ -49,62 +60,19 @@ export function AuthProvider({ children }) {
         setToken(null);
     }, []);
 
-    const refresh = useCallback(async () => {
-        const res = await fetch(import.meta.env.VITE_BACKEND_URL + '/user/refresh', {
+    const signup = useCallback(async (payload) => {
+        const res = await fetch(import.meta.env.VITE_BACKEND_URL + '/user/signup', {
             method: 'POST',
-            credentials: 'include'
-        });
-        const { accessToken } = await getJson(res);
-        addToken(accessToken);
-    }, [addToken]);
-
-    const authFetch = useCallback(async (url, options = {}) => {
-        let current = token;
-
-        if (isTokenExpired()) {
-            try {
-                await refresh();
-                current = localStorage.getItem("accessToken");
-            } catch {
-                removeToken();
-                throw new Error("Session expired. Please log in again.");
-            }
-        }
-
-        const res = await fetch(url, {
-            ...options,
             headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${current}`,
-                ...options.headers,
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
             },
+            body: JSON.stringify(payload),
         });
 
-        // If the server isn't sync with client / Edge Cases
-        if (res.status === 401) {
-            try {
-                await refresh();
-                current = localStorage.getItem("accessToken");
-            } catch {
-                removeToken();
-                throw new Error("Session expired. Please log in again.");
-            }
+        return getJson(res);
+    }, []);
 
-            return fetch(url, {
-                ...options,
-                headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${current}`,
-                    ...options.headers,
-                },
-            });
-        }
-
-        return res;
-
-    }, [token, isTokenExpired, refresh, removeToken]);
-
-    // credentials: "include" → browser stores the httpOnly cookie from Set-Cookie header
     const login = useCallback(async (payload) => {
         const res = await fetch(import.meta.env.VITE_BACKEND_URL + '/user/login', {
             method: 'POST',
@@ -121,20 +89,6 @@ export function AuthProvider({ children }) {
         return data;
     }, [addToken]);
 
-    const signup = useCallback(async (payload) => {
-        const res = await fetch(import.meta.env.VITE_BACKEND_URL + '/user/signup', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-            },
-            body: JSON.stringify(payload),
-        });
-
-        return getJson(res);
-    }, []);
-
-    // Server clears the refreshToken cookie
     const logout = useCallback(async (payload = {}) => {
         try {
             const res = await fetch(import.meta.env.VITE_BACKEND_URL + '/user/logout', {
@@ -153,8 +107,44 @@ export function AuthProvider({ children }) {
         }
     }, [removeToken]);
 
+    const refresh = useCallback(async () => {
+        const res = await fetch(import.meta.env.VITE_BACKEND_URL + '/user/refresh', {
+            method: 'POST',
+            credentials: 'include'
+        });
+        const data = await getJson(res);
+        addToken(data.accessToken);
+        console.log(data.message);
+        return data;
+    }, [addToken]);
+
+    const authFetch = useCallback(async (url, options = {}) => {
+        let currentToken = token;
+        
+        if (isTokenExpired()) {
+            try {
+                const res = await refresh();
+                currentToken = res.accessToken;
+            } catch (error) {
+                removeToken();
+                throw new Error(error?.message);
+            }
+        }
+
+        const res = await fetch(import.meta.env.VITE_BACKEND_URL + url, {
+            ...options,
+            headers: {
+                Authorization: `Bearer ${currentToken}`,
+                ...options.headers,
+            },
+        });
+
+        return res;
+
+    }, [token, isTokenExpired, refresh, removeToken]);
+
     return (
-        <AuthContext.Provider value={{ token, decoded, isTokenExpired, authFetch, addToken, removeToken, refresh, login, signup, logout }}>
+        <AuthContext.Provider value={{ token, tokenDecoded, user, isTokenExpired, authFetch, addToken, removeToken, refresh, login, signup, logout }}>
             {children}
         </AuthContext.Provider>
     );
@@ -162,6 +152,6 @@ export function AuthProvider({ children }) {
 
 export function useAuth() {
     const context = useContext(AuthContext);
-    if (!context) throw new Error('useAuth must be used within <AuthProvider>');
+    if (!context) throw new Error('useAuth doit être utilisé dans <AuthProvider>.');
     return context;
 }   
