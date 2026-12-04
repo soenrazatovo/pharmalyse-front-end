@@ -11,7 +11,7 @@ import {
 } from "@mui/material";
 
 import Password from "../../components/Password/Password";
-import { useAuth } from "../../context/authContext";
+import { useAuth } from "../../context/AuthContext";
 
 import "./Authentication.css";
 
@@ -43,6 +43,7 @@ function Authentication() {
         try {
             const data = await login(payload);
             setModal({ message: data.message, status: "success" });
+            navigate(location.state?.from?.pathname || "/", { replace: true });
         } catch (error) {
             console.error(error?.message);
             setModal({ message: error?.message, status: "error" });

@@ -45,7 +45,7 @@ export function AuthProvider({ children }) {
     }, [tokenDecoded])
 
     const isTokenExpired = useCallback(() => {
-        if(!token) return true;
+        if (!token) return true;
         if (!tokenDecoded?.exp) return false;
         return Date.now() / 1000 >= tokenDecoded.exp;
     }, [tokenDecoded?.exp]);
